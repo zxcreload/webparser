@@ -21,7 +21,7 @@ class Parser:
             os.makedirs(d, exist_ok=True)
 
     def log(self, c, m=""):
-        sys.stdout.write(f"\r[{c}] {m[:60]:<60}")
+        sys.stdout.write(f"\r[{c}] {m[:70]:<70}")
         sys.stdout.flush()
 
     def get_h(self):
@@ -31,13 +31,16 @@ class Parser:
         try:
             h = {'User-Agent': 'Mozilla/5.0'}
             r = requests.get(u, headers=h, timeout=10)
+            r.encoding = 'utf-8'
             r.raise_for_status()
             p = urlparse(u).path.strip('/')
             fn = p.replace('/', '_') or 'index'
             fp = os.path.join(self.r, fn + '.txt')
             s = BeautifulSoup(r.text, 'html.parser')
-            mc = s.find('main') or s.find('article') or s.body
-            t = mc.get_text('\n') if mc else s.get_text('\n')
+            for tag in s(['nav', 'footer', 'script', 'style', 'aside']): tag.decompose()
+            mc = s.find('main') or s.find('article') or s.find('div', class_='content') or s.body
+            t = mc.get_text('\n', strip=True) if mc else s.get_text('\n', strip=True)
+            if not t.strip(): return None, s
             with open(fp, 'w', encoding='utf-8') as f: f.write(t)
             self.log(200, u)
             return fp, s
@@ -50,19 +53,18 @@ class Parser:
         if u in self.u: return
         self.u.add(u)
         fp, s = self.dl(u)
-        if fp:
-            self.d.append(fp)
-            if s:
-                for a in s.find_all('a', href=True):
-                    l = urljoin(u, a['href']).split('#')[0].rstrip('/')
-                    if l.startswith(self.b) and l not in self.u: self.rec(l)
+        if fp: self.d.append(fp)
+        if s:
+            for a in s.find_all('a', href=True):
+                l = urljoin(u, a['href']).split('#')[0].rstrip('/')
+                if l.startswith(self.b) and l not in self.u: self.rec(l)
 
     def ai(self, fp):
         try:
             with open(fp, 'r', encoding='utf-8') as f: t = f.read()
             if not t.strip(): return None
-            p = f"Extract core technical info only. No water, no code blocks, no tables, no separators. Use '#' for categories only. Language: {self.l}."
-            d = {'model': M, 'max_tokens': 4096, 'messages': [{'role': 'user', 'content': f"{p}\n\n{t[:12000]}"}]}
+            p = f"TASK: Extract core technical info. RULES: NO greetings, NO introductions, NO 'I am Claude', NO code blocks, NO tables, NO separators, NO water. Use '#' for categories ONLY. Language: {self.l}. Output ONLY the technical content."
+            d = {'model': M, 'max_tokens': 4096, 'messages': [{'role': 'user', 'content': f"{p}\n\nCONTENT:\n{t[:12000]}"}]}
             r = requests.post(U, headers=self.get_h(), json=d, timeout=60)
             r.raise_for_status()
             j = r.json()
@@ -72,7 +74,7 @@ class Parser:
             if at:
                 on = os.path.basename(fp).replace('.txt', '.md')
                 op = os.path.join(self.s, on)
-                with open(op, 'w', encoding='utf-8') as f: f.write(at)
+                with open(op, 'w', encoding='utf-8') as f: f.write(at.strip())
                 self.log(201, on)
                 return op
         except:
@@ -105,6 +107,7 @@ class Parser:
         return fp
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2: print("Usage: python webdocsparser.py <url> [output]"); sys.exit(1)
-    p = Parser(sys.argv[1])
-    p.run(sys.argv[2] if len(sys.argv) > 2 else "readyfile")
+    u = sys.argv[1] if len(sys.argv) > 1 else input("URL: ").strip()
+    if not u: sys.exit(0)
+    o = sys.argv[2] if len(sys.argv) > 2 else "readyfile"
+    Parser(u).run(o)

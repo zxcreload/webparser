@@ -1,6 +1,6 @@
-# WebDocsParser v3.0
+# WebDocsParser v3.1
 
-Recursive documentation parser with AI-driven noise reduction.
+Recursive documentation parser with AI-driven noise reduction and encoding fixes.
 
 ## Installation
 ```bash
