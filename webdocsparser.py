@@ -16,6 +16,11 @@ class Parser:
         self.u = set()
         self.f = set()
         self.d = []
+        # Determine root path for broader matching (e.g., /docs/)
+        p_obj = urlparse(self.b)
+        self.root_path = '/'.join(p_obj.path.split('/')[:2]) if '/docs' in p_obj.path else p_obj.path
+        self.domain = p_obj.netloc
+        
         for d in [self.r, self.s]:
             if os.path.exists(d): shutil.rmtree(d)
             os.makedirs(d, exist_ok=True)
@@ -29,7 +34,7 @@ class Parser:
 
     def dl(self, u, rt=False):
         try:
-            h = {'User-Agent': 'Mozilla/5.0'}
+            h = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
             r = requests.get(u, headers=h, timeout=10)
             r.encoding = 'utf-8'
             r.raise_for_status()
@@ -55,9 +60,12 @@ class Parser:
         fp, s = self.dl(u)
         if fp: self.d.append(fp)
         if s:
-            for a in s.find_all('a', href=True):
+            for a in s.find_all(['a', 'button'], href=True):
                 l = urljoin(u, a['href']).split('#')[0].rstrip('/')
-                if l.startswith(self.b) and l not in self.u: self.rec(l)
+                lp = urlparse(l)
+                # Broad matching: same domain and starts with root path (e.g., /docs)
+                if lp.netloc == self.domain and lp.path.startswith(self.root_path) and l not in self.u:
+                    self.rec(l)
 
     def ai(self, fp):
         try:
@@ -65,10 +73,7 @@ class Parser:
             if not t.strip(): return None
             p = f"TASK: Extract core technical info. RULES: NO greetings, NO introductions, NO 'I am Claude', NO code blocks, NO tables, NO separators, NO water. Use '#' for categories ONLY. Language: {self.l}. Output ONLY the technical content."
             d = {'model': M, 'max_tokens': 4096, 'messages': [{'role': 'user', 'content': f"{p}\n\nCONTENT:\n{t[:12000]}"}]}
-            
-            # Rate limit: max 8 requests per minute (~7.5s delay)
             time.sleep(7.5)
-            
             r = requests.post(U, headers=self.get_h(), json=d, timeout=60)
             r.raise_for_status()
             j = r.json()
