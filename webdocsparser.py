@@ -65,6 +65,10 @@ class Parser:
             if not t.strip(): return None
             p = f"TASK: Extract core technical info. RULES: NO greetings, NO introductions, NO 'I am Claude', NO code blocks, NO tables, NO separators, NO water. Use '#' for categories ONLY. Language: {self.l}. Output ONLY the technical content."
             d = {'model': M, 'max_tokens': 4096, 'messages': [{'role': 'user', 'content': f"{p}\n\nCONTENT:\n{t[:12000]}"}]}
+            
+            # Rate limit: max 8 requests per minute (~7.5s delay)
+            time.sleep(7.5)
+            
             r = requests.post(U, headers=self.get_h(), json=d, timeout=60)
             r.raise_for_status()
             j = r.json()
@@ -97,7 +101,7 @@ class Parser:
             fp = q.pop(0)
             res = self.ai(fp)
             if res: pr.append(res)
-            else: q.append(fp); time.sleep(5)
+            else: q.append(fp); time.sleep(10)
         
         fp = os.path.join(self.w, f"{o}.md")
         with open(fp, 'w', encoding='utf-8') as out:
